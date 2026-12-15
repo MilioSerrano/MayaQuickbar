@@ -89,6 +89,8 @@ DEFAULTS = {
     #: Percent of the background painted in the overlay. 0 is clear, and also
     #: lets clicks between buttons through to Maya.
     "overlay_background": 0,
+    #: Subtle drop shadow under buttons when shown in overlay mode.
+    "button_shadow": True,
     #: ``[x, y, width, height]`` of the buttons on screen, or empty for a first
     #: opening. Shared by the overlay and the floating panel, so switching
     #: between them leaves the bar where it was.

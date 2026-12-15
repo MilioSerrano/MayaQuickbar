@@ -554,26 +554,32 @@ class ShortcutsPanel(qt.QtWidgets.QWidget):
 
         # One row, so the bar costs a single line of height before the buttons
         # start. Help and Shelf are used once and live in the options menu.
+        self._toolbar_widgets = []
         toolbar = qt.QtWidgets.QHBoxLayout()
         toolbar.setSpacing(3)
         if overlay:
             # No title bar in the overlay, so the bar brings its own handle.
-            toolbar.addWidget(MoveGrip())
+            grip = MoveGrip()
+            toolbar.addWidget(grip)
+            self._toolbar_widgets.append(grip)
         toolbar.addWidget(new, 1)
         toolbar.addWidget(more)
+        self._toolbar_widgets.extend([new, more])
         if overlay:
-            toolbar.addWidget(ResizeGrip())
+            resize_grip = ResizeGrip()
+            toolbar.addWidget(resize_grip)
             shut = qt.QtWidgets.QPushButton("\u00d7")
             shut.setToolTip("Close the bar. Reopen it the way you opened it: menu, shelf or hotkey.")
             shut.setFixedWidth(18)
             shut.setStyleSheet("padding: 0;")
             shut.clicked.connect(lambda: qt.QtCore.QTimer.singleShot(0, close))
             toolbar.addWidget(shut)
+            self._toolbar_widgets.extend([resize_grip, shut])
 
         self.canvas = ButtonCanvas(self)
         self.canvas_layout = qt.QtWidgets.QVBoxLayout(self.canvas)
-        self.canvas_layout.setContentsMargins(0, 0, 0, 0)
-        self.canvas_layout.setSpacing(3)
+        self.canvas_layout.setContentsMargins(3, 2, 3, 4) if overlay else self.canvas_layout.setContentsMargins(0, 0, 0, 0)
+        self.canvas_layout.setSpacing(4 if overlay else 3)
 
         scroll = qt.QtWidgets.QScrollArea()
         scroll.setWidgetResizable(True)
@@ -581,7 +587,7 @@ class ShortcutsPanel(qt.QtWidgets.QWidget):
         scroll.setHorizontalScrollBarPolicy(qt.SCROLLBAR_OFF)
 
         layout = qt.QtWidgets.QVBoxLayout(self)
-        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setContentsMargins(6, 6, 6, 6) if overlay else layout.setContentsMargins(4, 4, 4, 4)
         layout.setSpacing(4)
         layout.addLayout(toolbar)
         if overlay:
@@ -594,6 +600,7 @@ class ShortcutsPanel(qt.QtWidgets.QWidget):
             layout.addWidget(self.status)
 
         self._dialogs = {}
+        self._apply_toolbar_shadows()
         self.rebuild()
         if overlay:
             self.restyle_overlay()
@@ -699,6 +706,32 @@ class ShortcutsPanel(qt.QtWidgets.QWidget):
     def restyle_overlay(self):
         self.setStyleSheet(style.overlay_sheet(self.overlay_background()))
 
+    def _shadows_active(self):
+        return bool(self._overlay and config.get("button_shadow"))
+
+    @staticmethod
+    def _apply_shadow(widget, enabled):
+        if not qt.alive(widget):
+            return
+        if enabled:
+            effect = qt.QtWidgets.QGraphicsDropShadowEffect(widget)
+            effect.setBlurRadius(7)
+            effect.setOffset(0, 2)
+            effect.setColor(qt.QtGui.QColor(0, 0, 0, 150))
+            widget.setGraphicsEffect(effect)
+        else:
+            widget.setGraphicsEffect(None)
+
+    def _apply_toolbar_shadows(self):
+        enabled = self._shadows_active()
+        for widget in self._toolbar_widgets:
+            self._apply_shadow(widget, enabled)
+
+    def _set_shadow(self, enabled):
+        config.set_value("button_shadow", enabled)
+        self._apply_toolbar_shadows()
+        self.rebuild()
+
     def _set_background(self, percent):
         config.set_value("overlay_background", percent)
         self.restyle_overlay()
@@ -745,7 +778,7 @@ class ShortcutsPanel(qt.QtWidgets.QWidget):
                     continue
 
             grid = qt.QtWidgets.QGridLayout()
-            grid.setSpacing(3)
+            grid.setSpacing(5 if self._shadows_active() else 3)
             for offset, record in enumerate(records):
                 self._last_button = self._button(record)
                 grid.addWidget(self._last_button, offset // columns, offset % columns)
@@ -765,6 +798,8 @@ class ShortcutsPanel(qt.QtWidgets.QWidget):
 
         if record["color"]:
             button.setStyleSheet(style.button_sheet(record["color"]))
+        if self._shadows_active():
+            self._apply_shadow(button, True)
         return button
 
     # -- rearranging -------------------------------------------------------
@@ -1117,6 +1152,11 @@ class ShortcutsPanel(qt.QtWidgets.QWidget):
                 action.setCheckable(True)
                 action.setChecked(percent == level)
                 action.triggered.connect(lambda _=False, p=percent: self._set_background(p))
+            shadows = menu.addAction("Button drop shadows")
+            shadows.setCheckable(True)
+            shadows.setChecked(bool(config.get("button_shadow")))
+            shadows.setToolTip("Show a subtle drop shadow under buttons in overlay mode.")
+            shadows.triggered.connect(lambda state: self._set_shadow(bool(state)))
 
         away = menu.addAction("Fade mode")
         away.setCheckable(True)
