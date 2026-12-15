@@ -40,6 +40,8 @@ _ECHO_NOISE_PREFIXES = (
     "symbolCheckBox -e",
     "button -e",
     "menuItem -e",
+    "menu -e",
+    "setParent",
 )
 
 #: Maya control types that expose a command (and optional sourceType/label).
@@ -65,19 +67,19 @@ def _escape_down() -> bool:
     return False
 
 
-def _cpp_ptr(obj) -> int | None:
-    if not isinstance(obj, qt.QtCore.QObject) or not qt.alive(obj):
+def _cpp_ptr(widget) -> int | None:
+    if not isinstance(widget, qt.QtWidgets.QWidget) or not qt.alive(widget):
         return None
     try:
-        ptr = shiboken6.getCppPointer(obj)
+        ptr = shiboken6.getCppPointer(widget)
         return int(ptr[0]) if ptr else None
     except Exception:
         return None
 
 
-def _maya_candidates(obj) -> list[str]:
-    """Return candidate Maya UI names for a live QObject (QWidget or QAction)."""
-    ptr = _cpp_ptr(obj)
+def _maya_candidates(widget) -> list[str]:
+    """Return candidate Maya control names for a live QWidget."""
+    ptr = _cpp_ptr(widget)
     if not ptr:
         return []
     candidates = []
@@ -89,7 +91,7 @@ def _maya_candidates(obj) -> list[str]:
         pass
 
     try:
-        obj_name = obj.objectName() or ""
+        obj_name = widget.objectName() or ""
     except Exception:
         obj_name = ""
     if obj_name and not obj_name.startswith("qt_") and obj_name not in candidates:
@@ -223,88 +225,6 @@ def _record_from_maya(label: str, cmd: Any, source_type: Any, tooltip: str) -> d
     }
 
 
-def _menu_children(menu_name: str) -> list[str]:
-    """Return full Maya paths of direct menuItems under a menu or submenu."""
-    menu_cmd = getattr(cmds, "menu", None)
-    if menu_cmd is not None:
-        items = _safe_query(menu_cmd, menu_name, "itemArray", [])
-        if isinstance(items, (list, tuple)) and items:
-            return [f"{menu_name}|{item}" for item in items]
-
-    # Submenus are menuItems rather than menus, so cmds.menu(..., itemArray=True)
-    # returns nothing for them; filter lsUI paths by the known menu prefix.
-    prefix = f"{menu_name}|"
-    try:
-        all_items = cmds.lsUI(menuItems=True, long=True) or []
-    except Exception:
-        return []
-    return [m for m in all_items if m.startswith(prefix) and "|" not in m[len(prefix):]]
-
-
-def _is_maya_menu(name: str) -> bool:
-    if not name:
-        return False
-    try:
-        if hasattr(cmds, "menu") and cmds.menu(name, query=True, exists=True):
-            return True
-    except Exception:
-        pass
-    try:
-        if hasattr(cmds, "menuItem") and cmds.menuItem(name, query=True, exists=True):
-            return True
-    except Exception:
-        pass
-    return False
-
-
-def _find_menu_item_from_snapshot(
-    menu_candidates: list[str],
-    action_candidates: list[str],
-    action_name: str,
-    target_label: str,
-    menu_titles: list[str] | None = None,
-) -> str:
-    """Resolve Maya's menuItem path after the popup closes."""
-    for candidate in action_candidates:
-        try:
-            if cmds.menuItem(candidate, query=True, exists=True):
-                return candidate
-        except Exception:
-            pass
-
-    menu_name = ""
-    for candidate in menu_candidates:
-        if _is_maya_menu(candidate):
-            menu_name = candidate
-            break
-
-    if not menu_name and menu_titles:
-        for title in menu_titles:
-            try:
-                for candidate in cmds.lsUI(menus=True, long=True) or []:
-                    if _clean_label(_safe_query(cmds.menu, candidate, "label", "")) == title:
-                        menu_name = candidate
-                        break
-            except Exception:
-                pass
-            if menu_name:
-                break
-
-    if menu_name and action_name:
-        joined = f"{menu_name}|{action_name}"
-        try:
-            if cmds.menuItem(joined, query=True, exists=True):
-                return joined
-        except Exception:
-            pass
-
-    if menu_name and target_label:
-        for full in _menu_children(menu_name):
-            if _clean_label(_safe_query(cmds.menuItem, full, "label", "")) == target_label:
-                return full
-    return ""
-
-
 def _runtime_command_fallback(cmd_fn, full_name: str) -> tuple[str, str]:
     rtc = _safe_query(cmd_fn, full_name, "runTimeCommand", "")
     if not isinstance(rtc, str) or not rtc.strip():
@@ -319,45 +239,6 @@ def _runtime_command_fallback(cmd_fn, full_name: str) -> tuple[str, str]:
     except Exception:
         pass
     return f"{rtc};", "mel"
-
-
-def _inspect_menu_item_path(full_name: str, fallback_label: str = "") -> tuple[dict, str] | None:
-    if not full_name or not hasattr(cmds, "menuItem"):
-        return None
-    cmd = _safe_query(cmds.menuItem, full_name, "command", "")
-    source_type = _safe_query(cmds.menuItem, full_name, "sourceType", "")
-    if not (callable(cmd) or (isinstance(cmd, str) and cmd.strip())):
-        cmd, source_type = _runtime_command_fallback(cmds.menuItem, full_name)
-    label = _safe_query(cmds.menuItem, full_name, "label", "") or fallback_label
-    tooltip = _safe_query(cmds.menuItem, full_name, "annotation", "")
-    record = _record_from_maya(label, cmd, source_type, tooltip)
-    return (record, "menu item") if record else None
-
-
-def inspect_action(menu, action) -> tuple[dict, str] | None:
-    """Extract a command record from a QMenu QAction, if Maya owns it."""
-    if menu is None or action is None or not hasattr(cmds, "menuItem"):
-        return None
-    menu_candidates = _maya_candidates(menu)
-    if hasattr(action, "parent"):
-        parent = action.parent()
-        if isinstance(parent, qt.QtWidgets.QWidget) and parent is not menu:
-            menu_candidates = _maya_candidates(parent) + menu_candidates
-    try:
-        action_name = action.objectName() or ""
-    except Exception:
-        action_name = ""
-    try:
-        label = _clean_label(action.text() or "")
-    except Exception:
-        label = ""
-    full_name = _find_menu_item_from_snapshot(
-        menu_candidates,
-        _maya_candidates(action),
-        action_name,
-        label,
-    )
-    return _inspect_menu_item_path(full_name, label)
 
 
 def _inspect_single_widget(widget, full_name: str) -> tuple[dict, str] | None:
@@ -433,15 +314,6 @@ def inspect_widget(widget) -> tuple[dict, str] | None:
             found = _inspect_single_widget(current, candidate)
             if found is not None:
                 return found
-        if isinstance(current, qt.QtWidgets.QToolButton):
-            try:
-                default_action = current.defaultAction()
-            except Exception:
-                default_action = None
-            if default_action is not None:
-                found = inspect_action(current, default_action)
-                if found is not None:
-                    return found
         current = current.parentWidget()
     return None
 
@@ -526,7 +398,7 @@ class _EchoSession:
             except Exception:
                 pass
 
-    def finish(self) -> str:
+    def finish(self, first_only: bool = False) -> str:
         if not self._active:
             return ""
         self._active = False
@@ -545,11 +417,11 @@ class _EchoSession:
             pass
 
         if self._messages:
-            cleaned = _clean_echo("\n".join(self._messages))
+            cleaned_items = [c for c in (_clean_echo(m) for m in self._messages) if c]
             self._messages = []
             self._offsets = {}
-            if cleaned:
-                return cleaned
+            if cleaned_items:
+                return cleaned_items[0] if first_only else "\n".join(cleaned_items)
         self._messages = []
 
         chunks = []
@@ -560,6 +432,11 @@ class _EchoSession:
                 if cleaned:
                     chunks.append(cleaned)
         self._offsets = {}
+        if not chunks:
+            return ""
+        if first_only:
+            first_lines = [ln for ln in chunks[0].splitlines() if ln.strip()]
+            return first_lines[0] if first_lines else chunks[0]
         return "\n".join(chunks)
 
 
@@ -576,7 +453,7 @@ class MayaPicker(qt.QtCore.QObject):
         self._armed = False
         self._cursor_set = False
         self._direct = None
-        self._menu_snapshot = None
+        self._from_menu = False
         self._ctx_before = ""
         self._controls_before: set[str] = set()
         self._hint_label = ""
@@ -595,7 +472,7 @@ class MayaPicker(qt.QtCore.QObject):
         self._active = True
         self._armed = False
         self._direct = None
-        self._menu_snapshot = None
+        self._from_menu = False
         self._echo.begin()
         app = qt.QtWidgets.QApplication.instance()
         if app is not None:
@@ -610,7 +487,7 @@ class MayaPicker(qt.QtCore.QObject):
             return
         self._active = False
         self._armed = False
-        self._menu_snapshot = None
+        self._from_menu = False
         self._timer.stop()
         app = qt.QtWidgets.QApplication.instance()
         if app is not None:
@@ -679,10 +556,10 @@ class MayaPicker(qt.QtCore.QObject):
             current = current.parentWidget()
         return False
 
-    def _begin_capture(self, direct, menu_snapshot, label: str, tooltip: str) -> None:
+    def _begin_capture(self, direct, from_menu: bool, label: str, tooltip: str) -> None:
         self._armed = True
         self._direct = direct
-        self._menu_snapshot = menu_snapshot
+        self._from_menu = from_menu
         self._hint_label = label
         self._hint_tooltip = tooltip
         try:
@@ -701,7 +578,7 @@ class MayaPicker(qt.QtCore.QObject):
             if isinstance(popup, qt.QtWidgets.QWidget) and qt.alive(popup):
                 widget = popup
             else:
-                self._begin_capture(None, None, "", "")
+                self._begin_capture(None, False, "", "")
                 return
 
         if self._is_own_ui(widget) or self._is_navigation_widget(widget):
@@ -717,14 +594,9 @@ class MayaPicker(qt.QtCore.QObject):
             action = menu_widget.actionAt(menu_widget.mapFromGlobal(pos))
             if action is not None and (action.isSeparator() or action.menu() is not None or not action.isEnabled()):
                 return
-            action_name = ""
             label = ""
             tooltip = ""
             if action is not None:
-                try:
-                    action_name = action.objectName() or ""
-                except Exception:
-                    pass
                 try:
                     label = _clean_label(action.text() or "")
                 except Exception:
@@ -733,31 +605,9 @@ class MayaPicker(qt.QtCore.QObject):
                     tooltip = (action.toolTip() or "").strip()
                 except Exception:
                     pass
-
-            menu_candidates = _maya_candidates(menu_widget)
-            menu_titles = []
-            for attr in ("title", "windowTitle"):
-                try:
-                    t = _clean_label(getattr(menu_widget, attr)() or "")
-                except Exception:
-                    t = ""
-                if t and t not in menu_titles:
-                    menu_titles.append(t)
-
-            if action is not None and hasattr(action, "parent"):
-                parent = action.parent()
-                if isinstance(parent, qt.QtWidgets.QWidget) and parent is not menu_widget:
-                    menu_candidates = _maya_candidates(parent) + menu_candidates
-
-            # Defer Maya menuItem queries until after the popup closes.
-            snapshot = (
-                menu_candidates,
-                _maya_candidates(action) if action is not None else [],
-                action_name,
-                label,
-                menu_titles,
-            )
-            self._begin_capture(None, snapshot, label, tooltip)
+            # Capture via MCommandMessage/context/panel instead of cmds.menuItem
+            # queries, which can segfault in Maya 2027 TiceMenuItemCmd on some items.
+            self._begin_capture(None, True, label, tooltip)
             return
 
         label = ""
@@ -772,7 +622,7 @@ class MayaPicker(qt.QtCore.QObject):
                 tooltip = (widget.toolTip() or "").strip()
             except Exception:
                 pass
-        self._begin_capture(inspect_widget(widget), None, label, tooltip)
+        self._begin_capture(inspect_widget(widget), False, label, tooltip)
 
     def _poll_escape(self) -> None:
         if not self._active:
@@ -785,18 +635,12 @@ class MayaPicker(qt.QtCore.QObject):
     def _complete_capture(self) -> None:
         if not self._active:
             return
-        echoed = self._echo.finish()
+        from_menu = self._from_menu
+        self._from_menu = False
+        echoed = self._echo.finish(first_only=from_menu)
 
         direct = self._direct
-        snapshot = self._menu_snapshot
         self._direct = None
-        self._menu_snapshot = None
-
-        if direct is None and snapshot is not None:
-            menu_candidates, action_candidates, action_name, label, menu_titles = snapshot
-            full_name = _find_menu_item_from_snapshot(
-                menu_candidates, action_candidates, action_name, label, menu_titles)
-            direct = _inspect_menu_item_path(full_name, label)
 
         try:
             ctx_after = cmds.currentCtx() or ""
