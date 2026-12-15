@@ -190,22 +190,28 @@ QLineEdit:focus, QPlainTextEdit:focus {
     border-color: #5285a6;
 }
 QMenu {
-    background-color: #373737;
+    background-color: #444444;
     color: #eeeeee;
-    border: 1px solid #262626;
-    padding: 4px;
-    border-radius: 4px;
+    border: 1px solid #2b2b2b;
+    padding: 2px 0;
+    font-size: 11px;
 }
 QMenu::item {
-    padding: 6px 18px;
+    padding: 2px 18px 2px 22px;
 }
 QMenu::item:selected {
     background-color: #5285a6;
+    color: #ffffff;
+}
+QMenu::indicator {
+    width: 12px;
+    height: 12px;
+    left: 5px;
 }
 QMenu::separator {
     height: 1px;
-    background: #4e4e4e;
-    margin: 4px 8px;
+    background: #5a5a5a;
+    margin: 2px 6px;
 }
 QToolTip {
     background-color: #373737;
