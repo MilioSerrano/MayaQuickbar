@@ -230,7 +230,15 @@ def _menu_children(menu_name: str) -> list[str]:
         items = _safe_query(menu_cmd, menu_name, "itemArray", [])
         if isinstance(items, (list, tuple)) and items:
             return [f"{menu_name}|{item}" for item in items]
-    return []
+
+    # Submenus are menuItems rather than menus, so cmds.menu(..., itemArray=True)
+    # returns nothing for them; filter lsUI paths by the known menu prefix.
+    prefix = f"{menu_name}|"
+    try:
+        all_items = cmds.lsUI(menuItems=True, long=True) or []
+    except Exception:
+        return []
+    return [m for m in all_items if m.startswith(prefix) and "|" not in m[len(prefix):]]
 
 
 def _is_maya_menu(name: str) -> bool:
@@ -254,8 +262,9 @@ def _find_menu_item_from_snapshot(
     action_candidates: list[str],
     action_name: str,
     target_label: str,
+    menu_titles: list[str] | None = None,
 ) -> str:
-    """Resolve Maya's menuItem path using only O(1) / single-menu lookups."""
+    """Resolve Maya's menuItem path after the popup closes."""
     for candidate in action_candidates:
         try:
             if cmds.menuItem(candidate, query=True, exists=True):
@@ -268,6 +277,18 @@ def _find_menu_item_from_snapshot(
         if _is_maya_menu(candidate):
             menu_name = candidate
             break
+
+    if not menu_name and menu_titles:
+        for title in menu_titles:
+            try:
+                for candidate in cmds.lsUI(menus=True, long=True) or []:
+                    if _clean_label(_safe_query(cmds.menu, candidate, "label", "")) == title:
+                        menu_name = candidate
+                        break
+            except Exception:
+                pass
+            if menu_name:
+                break
 
     if menu_name and action_name:
         joined = f"{menu_name}|{action_name}"
@@ -628,8 +649,14 @@ class MayaPicker(qt.QtCore.QObject):
         if self._is_own_ui(widget) or self._is_navigation_widget(widget):
             return
 
-        if isinstance(widget, qt.QtWidgets.QMenu):
-            action = widget.actionAt(widget.mapFromGlobal(pos))
+        menu_widget = widget
+        if not isinstance(menu_widget, qt.QtWidgets.QMenu):
+            parent = widget.parentWidget()
+            if isinstance(parent, qt.QtWidgets.QMenu) and qt.alive(parent):
+                menu_widget = parent
+
+        if isinstance(menu_widget, qt.QtWidgets.QMenu):
+            action = menu_widget.actionAt(menu_widget.mapFromGlobal(pos))
             if (action is None or action.isSeparator()
                     or action.menu() is not None or not action.isEnabled()):
                 return
@@ -646,14 +673,23 @@ class MayaPicker(qt.QtCore.QObject):
             except Exception:
                 tooltip = ""
 
-            menu_candidates = _maya_candidates(widget)
+            menu_candidates = _maya_candidates(menu_widget)
+            menu_titles = []
+            for attr in ("title", "windowTitle"):
+                try:
+                    t = _clean_label(getattr(menu_widget, attr)() or "")
+                except Exception:
+                    t = ""
+                if t and t not in menu_titles:
+                    menu_titles.append(t)
+
             if hasattr(action, "parent"):
                 parent = action.parent()
-                if isinstance(parent, qt.QtWidgets.QWidget) and parent is not widget:
+                if isinstance(parent, qt.QtWidgets.QWidget) and parent is not menu_widget:
                     menu_candidates = _maya_candidates(parent) + menu_candidates
 
             # Defer Maya menuItem queries until after the popup closes.
-            snapshot = (menu_candidates, _maya_candidates(action), action_name, label)
+            snapshot = (menu_candidates, _maya_candidates(action), action_name, label, menu_titles)
             self._begin_capture(None, snapshot, label, tooltip)
             return
 
@@ -686,7 +722,7 @@ class MayaPicker(qt.QtCore.QObject):
             self._arm_at(qt.QtGui.QCursor.pos())
         elif not down and self._was_down and self._armed:
             self._armed = False
-            qt.QtCore.QTimer.singleShot(100, self._complete_capture)
+            qt.QtCore.QTimer.singleShot(150, self._complete_capture)
         self._was_down = down
 
     def _complete_capture(self) -> None:
@@ -700,9 +736,9 @@ class MayaPicker(qt.QtCore.QObject):
         self._menu_snapshot = None
 
         if direct is None and snapshot is not None:
-            menu_candidates, action_candidates, action_name, label = snapshot
+            menu_candidates, action_candidates, action_name, label, menu_titles = snapshot
             full_name = _find_menu_item_from_snapshot(
-                menu_candidates, action_candidates, action_name, label)
+                menu_candidates, action_candidates, action_name, label, menu_titles)
             direct = _inspect_menu_item_path(full_name, label)
 
         try:
