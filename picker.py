@@ -29,6 +29,12 @@ _OWN_NAMES = frozenset({
 #: Echoed Script Editor lines that are Maya UI bookkeeping rather than tools.
 _ECHO_NOISE_PREFIXES = (
     "scriptEditorInfo",
+    "optionVar",
+    "source ",
+    "whatIs",
+    "waitCursor",
+    "undoInfo",
+    "evalEcho",
     "refresh",
     "updateAE",
     "autoUpdateAttrEd",
@@ -41,6 +47,11 @@ _ECHO_NOISE_PREFIXES = (
     "button -e",
     "menuItem -e",
     "menu -e",
+    "window -q",
+    "window -e",
+    "control -q",
+    "lsUI",
+    "currentCtx",
     "setParent",
 )
 
@@ -345,17 +356,30 @@ def _clean_echo(chunk: str) -> str:
 class _EchoSession:
     """Temporarily captures echoed Maya commands around a single click.
 
-    Uses ``MCommandMessage.addCommandCallback`` so capture works even when the
-    Script Editor has never been opened, with ``cmdScrollFieldReporter`` as a
-    fallback.
+    Listens to both ``MCommandMessage.addCommandOutputCallback`` (``kHistory``
+    gives the user-facing Script Editor command, including MEL procs like
+    ``dynExecFluidEmitterCommands``) and ``addCommandCallback`` as a fallback,
+    so capture works even when the Script Editor has never been opened.
     """
 
     def __init__(self):
         self._active = False
         self._was_echo = False
-        self._cb_id = None
+        self._cmd_cb_id = None
+        self._out_cb_id = None
+        self._history: list[str] = []
         self._messages: list[str] = []
         self._offsets: dict[str, int] = {}
+
+    def _on_output(self, message, msg_type, _client_data=None) -> None:
+        if not self._active or not isinstance(message, str) or not message.strip():
+            return
+        if msg_type == om.MCommandMessage.kHistory:
+            self._history.append(message)
+        elif msg_type == om.MCommandMessage.kDisplay:
+            stripped = message.strip()
+            if stripped.endswith(";") or stripped.startswith(("import ", "from ", "python(")):
+                self._history.append(message)
 
     def _on_command(self, message, _msg_type, _client_data=None) -> None:
         if self._active and isinstance(message, str) and message.strip():
@@ -363,6 +387,7 @@ class _EchoSession:
 
     def reset(self) -> None:
         """Clear buffered messages right as a new target click begins."""
+        self._history = []
         self._messages = []
         for reporter in list(self._offsets):
             text = _safe_query(cmds.cmdScrollFieldReporter, reporter, "text", "")
@@ -372,6 +397,7 @@ class _EchoSession:
         if self._active:
             return
         self._active = True
+        self._history = []
         self._messages = []
         try:
             self._was_echo = bool(cmds.scriptEditorInfo(query=True, echoAllCommands=True))
@@ -379,9 +405,14 @@ class _EchoSession:
             self._was_echo = False
 
         try:
-            self._cb_id = om.MCommandMessage.addCommandCallback(self._on_command)
+            self._out_cb_id = om.MCommandMessage.addCommandOutputCallback(self._on_output)
         except Exception:
-            self._cb_id = None
+            self._out_cb_id = None
+
+        try:
+            self._cmd_cb_id = om.MCommandMessage.addCommandCallback(self._on_command)
+        except Exception:
+            self._cmd_cb_id = None
 
         self._offsets = {}
         try:
@@ -403,12 +434,14 @@ class _EchoSession:
             return ""
         self._active = False
 
-        if self._cb_id is not None:
-            try:
-                om.MMessage.removeCallback(self._cb_id)
-            except Exception:
-                pass
-            self._cb_id = None
+        for attr in ("_out_cb_id", "_cmd_cb_id"):
+            cb_id = getattr(self, attr)
+            if cb_id is not None:
+                try:
+                    om.MMessage.removeCallback(cb_id)
+                except Exception:
+                    pass
+                setattr(self, attr, None)
 
         try:
             if not self._was_echo:
@@ -416,13 +449,14 @@ class _EchoSession:
         except Exception:
             pass
 
-        if self._messages:
-            cleaned_items = [c for c in (_clean_echo(m) for m in self._messages) if c]
-            self._messages = []
-            self._offsets = {}
+        history, self._history = self._history, []
+        messages, self._messages = self._messages, []
+
+        for source in (history, messages):
+            cleaned_items = [c for c in (_clean_echo(m) for m in source) if c]
             if cleaned_items:
+                self._offsets = {}
                 return cleaned_items[0] if first_only else "\n".join(cleaned_items)
-        self._messages = []
 
         chunks = []
         for reporter, offset in self._offsets.items():
@@ -454,6 +488,7 @@ class MayaPicker(qt.QtCore.QObject):
         self._cursor_set = False
         self._direct = None
         self._from_menu = False
+        self._menu_action_info = None
         self._ctx_before = ""
         self._controls_before: set[str] = set()
         self._hint_label = ""
@@ -473,6 +508,7 @@ class MayaPicker(qt.QtCore.QObject):
         self._armed = False
         self._direct = None
         self._from_menu = False
+        self._menu_action_info = None
         self._echo.begin()
         app = qt.QtWidgets.QApplication.instance()
         if app is not None:
@@ -488,6 +524,7 @@ class MayaPicker(qt.QtCore.QObject):
         self._active = False
         self._armed = False
         self._from_menu = False
+        self._menu_action_info = None
         self._timer.stop()
         app = qt.QtWidgets.QApplication.instance()
         if app is not None:
@@ -556,10 +593,11 @@ class MayaPicker(qt.QtCore.QObject):
             current = current.parentWidget()
         return False
 
-    def _begin_capture(self, direct, from_menu: bool, label: str, tooltip: str) -> None:
+    def _begin_capture(self, direct, from_menu: bool, label: str, tooltip: str, menu_action_info=None) -> None:
         self._armed = True
         self._direct = direct
         self._from_menu = from_menu
+        self._menu_action_info = menu_action_info
         self._hint_label = label
         self._hint_tooltip = tooltip
         try:
@@ -568,6 +606,18 @@ class MayaPicker(qt.QtCore.QObject):
             self._ctx_before = ""
         self._controls_before = commands.controls()
         self._echo.reset()
+
+    @staticmethod
+    def _menu_trail(menu_widget) -> tuple[str, ...]:
+        titles = []
+        cur = menu_widget
+        while isinstance(cur, qt.QtWidgets.QMenu) and qt.alive(cur):
+            title = _clean_label(cur.title() or cur.windowTitle() or "")
+            if title:
+                titles.append(title)
+            cur = cur.parentWidget()
+        titles.reverse()
+        return tuple(titles)
 
     def _arm_at(self, pos, watched=None) -> None:
         widget = watched if isinstance(watched, qt.QtWidgets.QWidget) and qt.alive(watched) else None
@@ -594,9 +644,14 @@ class MayaPicker(qt.QtCore.QObject):
             action = menu_widget.actionAt(menu_widget.mapFromGlobal(pos))
             if action is not None and (action.isSeparator() or action.menu() is not None or not action.isEnabled()):
                 return
+            action_name = ""
             label = ""
             tooltip = ""
             if action is not None:
+                try:
+                    action_name = (action.objectName() or "").strip()
+                except Exception:
+                    pass
                 try:
                     label = _clean_label(action.text() or "")
                 except Exception:
@@ -605,9 +660,11 @@ class MayaPicker(qt.QtCore.QObject):
                     tooltip = (action.toolTip() or "").strip()
                 except Exception:
                     pass
-            # Capture via MCommandMessage/context/panel instead of cmds.menuItem
+            menu_path = self._menu_trail(menu_widget)
+            action_info = (action_name, menu_path, label) if (action_name or label) else None
+            # Capture via MCommandMessage/context/panel/Qt action instead of cmds.menuItem
             # queries, which can segfault in Maya 2027 TiceMenuItemCmd on some items.
-            self._begin_capture(None, True, label, tooltip)
+            self._begin_capture(None, True, label, tooltip, menu_action_info=action_info)
             return
 
         label = ""
@@ -636,7 +693,9 @@ class MayaPicker(qt.QtCore.QObject):
         if not self._active:
             return
         from_menu = self._from_menu
+        menu_action_info = self._menu_action_info
         self._from_menu = False
+        self._menu_action_info = None
         echoed = self._echo.finish(first_only=from_menu)
 
         direct = self._direct
@@ -649,7 +708,7 @@ class MayaPicker(qt.QtCore.QObject):
         appeared = sorted(commands.controls() - self._controls_before)
         learned_control = appeared[0] if len(appeared) == 1 else ""
 
-        result = self._resolve(direct, echoed, ctx_after, learned_control)
+        result = self._resolve(direct, echoed, ctx_after, learned_control, menu_action_info)
         if result is None:
             self._echo.begin()
             if self._on_status:
@@ -666,7 +725,7 @@ class MayaPicker(qt.QtCore.QObject):
         self.stop()
         self._on_picked(record, source)
 
-    def _resolve(self, direct, echoed: str, ctx_after: str, learned_control: str):
+    def _resolve(self, direct, echoed: str, ctx_after: str, learned_control: str, menu_action_info=None):
         if direct is not None:
             return dict(direct[0]), direct[1]
 
@@ -699,5 +758,25 @@ class MayaPicker(qt.QtCore.QObject):
                 "tooltip": self._hint_tooltip,
                 "workspace_control": learned_control,
             }, "opened panel"
+
+        if menu_action_info is not None:
+            action_name, menu_path, label = menu_action_info
+            if commands.find_menu_action(action_name, menu_path, label) is not None:
+                args = []
+                if action_name:
+                    args.append(f"object_name={action_name!r}")
+                if menu_path:
+                    args.append(f"menu_path={list(menu_path)!r}")
+                if label:
+                    args.append(f"label={label!r}")
+                return {
+                    "label": self._hint_label or label or action_name,
+                    "kind": config.KIND_PYTHON,
+                    "command": (
+                        "import MayaShortcuts.commands as _msc\n"
+                        f"_msc.trigger_menu_action({', '.join(args)})"
+                    ),
+                    "tooltip": self._hint_tooltip,
+                }, "Qt menu action"
 
         return None
