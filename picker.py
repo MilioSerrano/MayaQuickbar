@@ -489,6 +489,13 @@ class _EchoSession:
         if self._active and isinstance(message, str) and message.strip():
             self._messages.append(message)
 
+    def reset(self) -> None:
+        """Clear buffered messages right as a new target click begins."""
+        self._messages = []
+        for reporter in list(self._offsets):
+            text = _safe_query(cmds.cmdScrollFieldReporter, reporter, "text", "")
+            self._offsets[reporter] = len(text) if isinstance(text, str) else 0
+
     def begin(self) -> None:
         if self._active:
             return
@@ -567,7 +574,6 @@ class MayaPicker(qt.QtCore.QObject):
         self._on_cancelled = on_cancelled
         self._active = False
         self._armed = False
-        self._was_down = False
         self._cursor_set = False
         self._direct = None
         self._menu_snapshot = None
@@ -577,8 +583,8 @@ class MayaPicker(qt.QtCore.QObject):
         self._hint_tooltip = ""
         self._echo = _EchoSession()
         self._timer = qt.QtCore.QTimer(self)
-        self._timer.setInterval(10)
-        self._timer.timeout.connect(self._poll)
+        self._timer.setInterval(25)
+        self._timer.timeout.connect(self._poll_escape)
 
     def is_active(self) -> bool:
         return self._active
@@ -588,9 +594,12 @@ class MayaPicker(qt.QtCore.QObject):
             return
         self._active = True
         self._armed = False
-        self._was_down = _left_mouse_down()
         self._direct = None
         self._menu_snapshot = None
+        self._echo.begin()
+        app = qt.QtWidgets.QApplication.instance()
+        if app is not None:
+            app.installEventFilter(self)
         qt.QtWidgets.QApplication.setOverrideCursor(
             qt.QtGui.QCursor(qt.QtCore.Qt.CursorShape.CrossCursor))
         self._cursor_set = True
@@ -603,10 +612,50 @@ class MayaPicker(qt.QtCore.QObject):
         self._armed = False
         self._menu_snapshot = None
         self._timer.stop()
+        app = qt.QtWidgets.QApplication.instance()
+        if app is not None:
+            try:
+                app.removeEventFilter(self)
+            except Exception:
+                pass
         self._echo.finish()
         if self._cursor_set:
             self._cursor_set = False
             qt.QtWidgets.QApplication.restoreOverrideCursor()
+
+    def eventFilter(self, watched, event) -> bool:
+        if not self._active:
+            return False
+        etype = event.type()
+        if etype == qt.QtCore.QEvent.Type.KeyPress:
+            try:
+                if event.key() == qt.QtCore.Qt.Key.Key_Escape:
+                    self.stop()
+                    if self._on_cancelled:
+                        self._on_cancelled()
+                    return False
+            except Exception:
+                pass
+            return False
+
+        if etype == qt.QtCore.QEvent.Type.MouseButtonPress:
+            try:
+                if event.button() != qt.LEFT_BUTTON:
+                    return False
+                pos = event.globalPosition().toPoint()
+            except Exception:
+                return False
+            self._arm_at(pos, watched)
+        elif etype == qt.QtCore.QEvent.Type.MouseButtonRelease:
+            try:
+                if event.button() != qt.LEFT_BUTTON:
+                    return False
+            except Exception:
+                return False
+            if self._armed:
+                self._armed = False
+                qt.QtCore.QTimer.singleShot(150, self._complete_capture)
+        return False
 
     def _is_own_ui(self, widget) -> bool:
         current = widget
@@ -639,13 +688,20 @@ class MayaPicker(qt.QtCore.QObject):
         except Exception:
             self._ctx_before = ""
         self._controls_before = commands.controls()
-        if self._direct is None:
-            self._echo.begin()
+        self._echo.reset()
 
-    def _arm_at(self, pos) -> None:
-        widget = qt.QtWidgets.QApplication.widgetAt(pos)
+    def _arm_at(self, pos, watched=None) -> None:
+        widget = watched if isinstance(watched, qt.QtWidgets.QWidget) and qt.alive(watched) else None
+        if widget is None:
+            widget = qt.QtWidgets.QApplication.widgetAt(pos)
         if widget is None or not qt.alive(widget):
-            return
+            popup = qt.QtWidgets.QApplication.activePopupWidget()
+            if isinstance(popup, qt.QtWidgets.QWidget) and qt.alive(popup):
+                widget = popup
+            else:
+                self._begin_capture(None, None, "", "")
+                return
+
         if self._is_own_ui(widget) or self._is_navigation_widget(widget):
             return
 
@@ -657,21 +713,24 @@ class MayaPicker(qt.QtCore.QObject):
 
         if isinstance(menu_widget, qt.QtWidgets.QMenu):
             action = menu_widget.actionAt(menu_widget.mapFromGlobal(pos))
-            if (action is None or action.isSeparator()
-                    or action.menu() is not None or not action.isEnabled()):
+            if action is not None and (action.isSeparator() or action.menu() is not None or not action.isEnabled()):
                 return
-            try:
-                action_name = action.objectName() or ""
-            except Exception:
-                action_name = ""
-            try:
-                label = _clean_label(action.text() or "")
-            except Exception:
-                label = ""
-            try:
-                tooltip = (action.toolTip() or "").strip()
-            except Exception:
-                tooltip = ""
+            action_name = ""
+            label = ""
+            tooltip = ""
+            if action is not None:
+                try:
+                    action_name = action.objectName() or ""
+                except Exception:
+                    pass
+                try:
+                    label = _clean_label(action.text() or "")
+                except Exception:
+                    pass
+                try:
+                    tooltip = (action.toolTip() or "").strip()
+                except Exception:
+                    pass
 
             menu_candidates = _maya_candidates(menu_widget)
             menu_titles = []
@@ -683,13 +742,19 @@ class MayaPicker(qt.QtCore.QObject):
                 if t and t not in menu_titles:
                     menu_titles.append(t)
 
-            if hasattr(action, "parent"):
+            if action is not None and hasattr(action, "parent"):
                 parent = action.parent()
                 if isinstance(parent, qt.QtWidgets.QWidget) and parent is not menu_widget:
                     menu_candidates = _maya_candidates(parent) + menu_candidates
 
             # Defer Maya menuItem queries until after the popup closes.
-            snapshot = (menu_candidates, _maya_candidates(action), action_name, label, menu_titles)
+            snapshot = (
+                menu_candidates,
+                _maya_candidates(action) if action is not None else [],
+                action_name,
+                label,
+                menu_titles,
+            )
             self._begin_capture(None, snapshot, label, tooltip)
             return
 
@@ -707,23 +772,13 @@ class MayaPicker(qt.QtCore.QObject):
                 pass
         self._begin_capture(inspect_widget(widget), None, label, tooltip)
 
-    def _poll(self) -> None:
+    def _poll_escape(self) -> None:
         if not self._active:
             return
         if _escape_down():
             self.stop()
             if self._on_cancelled:
                 self._on_cancelled()
-            return
-
-        down = _left_mouse_down()
-        if down and not self._was_down:
-            self._armed = False
-            self._arm_at(qt.QtGui.QCursor.pos())
-        elif not down and self._was_down and self._armed:
-            self._armed = False
-            qt.QtCore.QTimer.singleShot(150, self._complete_capture)
-        self._was_down = down
 
     def _complete_capture(self) -> None:
         if not self._active:
@@ -750,6 +805,7 @@ class MayaPicker(qt.QtCore.QObject):
 
         result = self._resolve(direct, echoed, ctx_after, learned_control)
         if result is None:
+            self._echo.begin()
             if self._on_status:
                 label = f" ({self._hint_label})" if self._hint_label else ""
                 self._on_status(
