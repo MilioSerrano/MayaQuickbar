@@ -105,12 +105,13 @@ class EditDialog(qt.QtWidgets.QDialog):
         super().__init__(parent)
         self.setObjectName("MayaShortcutsPanel")
         self.setWindowTitle("Edit shortcut")
-        self.setMinimumWidth(540)
+        self.setMinimumWidth(380)
         style.apply(self)
 
         self._record = config.normalise(record)
 
         self.label_edit = qt.QtWidgets.QLineEdit(self._record["label"])
+        self.label_edit.setPlaceholderText("Button label")
         self.kind_box = qt.QtWidgets.QComboBox()
         for value, text in _KIND_LABELS:
             self.kind_box.addItem(text, value)
@@ -118,56 +119,80 @@ class EditDialog(qt.QtWidgets.QDialog):
         if index >= 0:
             self.kind_box.setCurrentIndex(index)
 
+        top_row = qt.QtWidgets.QHBoxLayout()
+        top_row.setContentsMargins(0, 0, 0, 0)
+        top_row.setSpacing(6)
+        top_row.addWidget(self.label_edit, 1)
+        top_row.addWidget(self.kind_box)
+
         self.command_edit = qt.QtWidgets.QPlainTextEdit(self._record["command"])
         self.command_edit.setPlaceholderText("Enter a MEL or Python command")
-        self.command_edit.setMinimumHeight(70)
+        self.command_edit.setMinimumHeight(64)
+
         self.group_edit = qt.QtWidgets.QLineEdit(self._record["group"])
         self.group_edit.setPlaceholderText(config.CUSTOM_GROUP)
-        self.tooltip_edit = qt.QtWidgets.QLineEdit(self._record["tooltip"])
         self.color_field = ColorField(self._record["color"])
 
-        form = qt.QtWidgets.QFormLayout()
-        form.addRow("Button label", self.label_edit)
-        form.addRow("Kind", self.kind_box)
-        form.addRow("Command", self.command_edit)
-        form.addRow("Heading", self.group_edit)
-        form.addRow("Colour", self.color_field)
-        form.addRow("Tooltip", self.tooltip_edit)
+        group_row = qt.QtWidgets.QHBoxLayout()
+        group_row.setContentsMargins(0, 0, 0, 0)
+        group_row.setSpacing(6)
+        group_row.addWidget(self.group_edit, 1)
+        group_row.addWidget(self.color_field)
 
+        self.tooltip_edit = qt.QtWidgets.QLineEdit(self._record["tooltip"])
+        self.tooltip_edit.setPlaceholderText("Optional tooltip")
         self.control_edit = qt.QtWidgets.QLineEdit(self._record["workspace_control"])
-        self.control_edit.setPlaceholderText("learned automatically on first use")
+        self.control_edit.setPlaceholderText("Learned automatically on first use")
 
-        advanced_form = qt.QtWidgets.QFormLayout()
-        advanced_form.addRow("Raises panel", self.control_edit)
-        advanced = qt.QtWidgets.QGroupBox("Advanced")
-        advanced.setLayout(advanced_form)
+        form = qt.QtWidgets.QFormLayout()
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setVerticalSpacing(6)
+        form.setHorizontalSpacing(8)
+        form.addRow("Label", top_row)
+        form.addRow("Command", self.command_edit)
+        form.addRow("Heading", group_row)
+        form.addRow("Tooltip", self.tooltip_edit)
+        form.addRow("Raises panel", self.control_edit)
 
-        buttons = qt.QtWidgets.QDialogButtonBox()
-        self.pick_button = buttons.addButton("Pick from Maya", qt.ACTION_ROLE)
-        test = buttons.addButton(
-            "Test", qt.ACTION_ROLE)
-        buttons.addButton(qt.BUTTON_OK)
-        buttons.addButton(qt.BUTTON_CANCEL)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
+        self.pick_button = qt.QtWidgets.QPushButton("Pick from Maya")
+        test_button = qt.QtWidgets.QPushButton("Test")
+        ok_button = qt.QtWidgets.QPushButton("OK")
+        ok_button.setDefault(True)
+        cancel_button = qt.QtWidgets.QPushButton("Cancel")
+
         self.pick_button.clicked.connect(self._toggle_pick)
-        test.clicked.connect(self._test)
+        test_button.clicked.connect(self._test)
+        ok_button.clicked.connect(self.accept)
+        cancel_button.clicked.connect(self.reject)
+
+        buttons = qt.QtWidgets.QHBoxLayout()
+        buttons.setContentsMargins(0, 2, 0, 0)
+        buttons.setSpacing(6)
+        buttons.addWidget(self.pick_button)
+        buttons.addWidget(test_button)
+        buttons.addStretch(1)
+        buttons.addWidget(ok_button)
+        buttons.addWidget(cancel_button)
 
         self._picker = None
 
         self.status = qt.QtWidgets.QLabel("")
         self.status.setObjectName("pathLabel")
         self.status.setWordWrap(True)
+        self.status.setVisible(False)
 
         layout = qt.QtWidgets.QVBoxLayout(self)
-        layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(10)
-        layout.addWidget(style.build_header("Shortcut", "What this button is called and what it runs"))
-        layout.addLayout(form)
-        layout.addWidget(advanced)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(6)
+        layout.addLayout(form, 1)
         layout.addWidget(self.status)
-        layout.addWidget(buttons)
+        layout.addLayout(buttons)
+        self.resize(410, 250)
         self.finished.connect(lambda _result: self._stop_pick())
+
+    def _set_status(self, text):
+        self.status.setText(text)
+        self.status.setVisible(bool(text))
 
     def result_record(self):
         record = dict(self._record)
@@ -185,7 +210,7 @@ class EditDialog(qt.QtWidgets.QDialog):
 
     def _test(self):
         ok, message = commands.run(self.result_record(), raise_if_open=False)
-        self.status.setText(("OK: " if ok else "Failed: ") + message)
+        self._set_status(("OK: " if ok else "Failed: ") + message)
 
     def start_pick(self):
         if self._picker is not None and self._picker.is_active():
@@ -194,13 +219,13 @@ class EditDialog(qt.QtWidgets.QDialog):
         self._picker = picker.MayaPicker(
             self,
             on_picked=self._on_picked,
-            on_status=self.status.setText,
+            on_status=self._set_status,
             on_cancelled=self._on_pick_cancelled,
             parent=self,
         )
         self._picker.start()
         self.pick_button.setText("Cancel pick")
-        self.status.setText("Click any Maya menu item, shelf button, or tool (Esc to cancel)...")
+        self._set_status("Click any Maya menu item, shelf button, or tool (Esc to cancel)...")
 
     def _stop_pick(self):
         if self._picker is not None:
@@ -210,13 +235,13 @@ class EditDialog(qt.QtWidgets.QDialog):
     def _toggle_pick(self):
         if self._picker is not None and self._picker.is_active():
             self._stop_pick()
-            self.status.setText("Pick cancelled.")
+            self._set_status("Pick cancelled.")
         else:
             self.start_pick()
 
     def _on_pick_cancelled(self):
         self._stop_pick()
-        self.status.setText("Pick cancelled.")
+        self._set_status("Pick cancelled.")
 
     def _on_picked(self, record, source):
         self._stop_pick()
@@ -230,7 +255,7 @@ class EditDialog(qt.QtWidgets.QDialog):
             self.tooltip_edit.setText(record["tooltip"])
         if record.get("workspace_control"):
             self.control_edit.setText(record["workspace_control"])
-        self.status.setText(f"Picked from {source}. Review and click Test or OK.")
+        self._set_status(f"Picked from {source}. Review and click Test or OK.")
         self.raise_()
         self.activateWindow()
 
