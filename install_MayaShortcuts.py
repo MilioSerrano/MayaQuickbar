@@ -295,21 +295,21 @@ def _build_banner(logo_path: Path | None, bg_path: Path | None):
     class _BannerWidget(QtWidgets.QWidget):
         def __init__(self):
             super().__init__()
-            self.setFixedHeight(220)
+            self.setFixedHeight(236)
             self._bg = QtGui.QPixmap(str(bg_path)) if bg_path and bg_path.is_file() else None
             self._logo = QtGui.QPixmap(str(logo_path)) if logo_path and logo_path.is_file() else None
 
             layout = QtWidgets.QVBoxLayout(self)
-            layout.setContentsMargins(20, 16, 20, 16)
+            layout.setContentsMargins(16, 8, 16, 8)
             layout.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
 
             if self._logo and not self._logo.isNull():
                 logo_lbl = QtWidgets.QLabel()
                 logo_lbl.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-                # Scale larger logos neatly while keeping small icons crisp.
-                if self._logo.width() > 480 or self._logo.height() > 180:
+                # Keep 500x220 splashes crisp at 1:1; scale only larger logos or tiny icons.
+                if self._logo.width() > 508 or self._logo.height() > 220:
                     scaled = self._logo.scaled(
-                        480, 180,
+                        508, 220,
                         QtCore.Qt.AspectRatioMode.KeepAspectRatio,
                         QtCore.Qt.TransformationMode.SmoothTransformation,
                     )
