@@ -669,6 +669,8 @@ class MayaPicker(qt.QtCore.QObject):
     def _is_navigation_widget(widget) -> bool:
         current = widget
         while current is not None and qt.alive(current):
+            if isinstance(current, qt.QtWidgets.QMenu):
+                return False
             if isinstance(current, (qt.QtWidgets.QMenuBar,
                                     qt.QtWidgets.QTabBar,
                                     qt.QtWidgets.QScrollBar,
