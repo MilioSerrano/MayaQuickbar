@@ -558,7 +558,6 @@ def install(
                 lines.append(
                     f"<span style='color:#d99a4e; font-size:10px;'>Note: another copy exists on sys.path: {others[0]}</span>"
                 )
-            lines.append("<br><i style='font-size:10px; color:#9a9a9a;'>Does NOT modify your userSetup.py</i>")
             dlg = _make_completion_dialog(
                 "Installation Complete", lines, logo, bg, parent=_maya_main_window()
             )
