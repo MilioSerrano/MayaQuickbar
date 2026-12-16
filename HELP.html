@@ -1,21 +1,243 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Maya Shortcuts - Help</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maya Quickbar — Help</title>
 <style>
-:root{--bg:#1e1e1e;--panel:#242424;--text:#e8e8e8;--dim:#9a9a9a;--accent:#5a9c85;--line:#383838}
-*{box-sizing:border-box}body{margin:0;padding:32px;background:var(--bg);color:var(--text);font:14px/1.6 "Segoe UI",Roboto,Arial,sans-serif}.wrap{max-width:900px;margin:auto}h1{font-size:27px;margin:0}h2{font-size:19px;margin:38px 0 10px;border-bottom:1px solid var(--line);padding-bottom:6px}p{margin:8px 0 14px}li{margin:6px 0}code,pre{font:12.5px/1.6 Consolas,monospace;background:#222;border:1px solid var(--line);border-radius:4px;padding:2px 5px;color:#ddd}pre{padding:12px;overflow:auto}pre code{border:0;padding:0}.sub{color:var(--dim);font-size:16px}footer{text-align:center;color:#666;margin-top:40px;font-size:11px}
-</style></head><body><div class="wrap">
-<h1>Maya Shortcuts</h1><p class="sub">A customizable bar of buttons for your own MEL and Python commands.</p>
-<p>Add commands you use often, give each button a label and heading, then arrange and style the bar to fit your Maya workspace.</p>
-<h2>Install &amp; open the bar</h2><p>Drag <code>install_MayaShortcuts.py</code> into Maya's viewport to install Maya Shortcuts into your Maya scripts folder, add a shelf launcher, and open the bar.</p><p>You can also open the bar anytime from Maya's Script Editor:</p><pre><code>import MayaShortcuts
-MayaShortcuts.show()</code></pre>
-<p>Use the <b>…</b> menu and choose <b>Add a button to the shelf</b> to add or update a launcher on the active Maya shelf. Choose <b>Hotkeys...</b> to open Maya's Hotkey Editor with the bar commands registered.</p>
-<p>To open the bar automatically at startup, add this to your <code>userSetup.py</code>:</p><pre><code>import maya.cmds as cmds
-cmds.evalDeferred("import MayaShortcuts; MayaShortcuts.show()", lowestPriority=True)</code></pre>
-<h2>Add a button</h2><ol><li>Press <b>New</b> (or choose <b>… &gt; Pick tool from Maya...</b>).</li><li>Click <b>Pick from Maya</b> and then click any Maya menu item, shelf button, or tool, or choose <b>Python</b> / <b>MEL</b> and enter a command yourself.</li><li>Set its label, heading, colour and optional tooltip.</li><li>Use <b>Test</b> to run the command before saving it.</li></ol>
-<p>A Python button runs in Maya's Python environment. A MEL button runs through <code>maya.mel.eval</code>. The bar reports success or the error message beneath the buttons.</p>
-<h2>Arrange and edit</h2><ul><li>Left-click a button to run it.</li><li>Drag buttons to rearrange them; headings can be collapsed and moved.</li><li>Right-click a button to edit, duplicate, recolour, move it to a heading, or remove it.</li><li>Use the <b>…</b> menu to choose 1–4 <b>Columns</b>, toggle <b>Show headings</b>, export or import a preset, <b>Open my settings folder</b>, <b>Reload from disk</b>, or <b>Clear all shortcuts</b>.</li></ul>
-<h2>Panel options</h2><ul><li><b>Overlay:</b> show the bar in a borderless window over Maya, with a clear (passthrough) or tinted background and optional <b>Button drop shadows</b>.</li><li><b>Fade mode:</b> fade a floating bar out when the cursor leaves it, and bring it back when the cursor hovers over it.</li><li><b>Open at cursor:</b> place a floating bar near the mouse when it opens.</li><li><b>Raise a panel that is already open:</b> a button that opens one Maya workspace panel can remember and raise that panel on later presses.</li></ul>
-<h2>Hotkeys</h2><p>Open the bar, choose <b>… &gt; Hotkeys...</b>, then in Maya's Hotkey Editor select <b>Custom Scripts &gt; Maya Shortcuts</b>. Assign a key to <code>MayaShortcutsShowHide</code> to show or hide the bar, or to <code>MayaShortcutsOverlay</code> to switch overlay mode.</p>
-<h2>Your settings</h2><p>Your shortcuts and panel settings live in your Maya preferences under <code>MayaShortcuts_prefs</code>. Use <b>Export preset...</b> and <b>Import preset...</b> to back up or transfer your presets.</p>
-<p>For a quick state report, run <code>import MayaShortcuts; MayaShortcuts.diagnose()</code>.</p>
-<footer>© 2026 Maya Shortcuts</footer></div></body></html>
+:root {
+  --bg: #2b2b2b;
+  --surface: #373737;
+  --card: #404040;
+  --text: #eeeeee;
+  --muted: #b0b0b0;
+  --accent: #5285a6;
+  --accent-hi: #6cc2e2;
+  --border: #4d4d4d;
+  --code-bg: #232323;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 32px 20px 48px;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.6 "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+}
+.wrap {
+  max-width: 880px;
+  margin: 0 auto;
+}
+header.hero {
+  background: linear-gradient(180deg, #333333 0%, #3d3d3d 100%);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 24px 28px 20px;
+  text-align: center;
+  margin-bottom: 28px;
+}
+header.hero img {
+  max-width: 440px;
+  width: 100%;
+  height: auto;
+  display: block;
+  margin: 0 auto 10px;
+}
+header.hero p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+h2 {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--accent-hi);
+  margin: 28px 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+p { margin: 8px 0 12px; }
+ul, ol { margin: 8px 0 14px; padding-left: 22px; }
+li { margin: 6px 0; }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 12px;
+  margin: 12px 0 16px;
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px 16px;
+}
+.card h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: #ffffff;
+}
+.card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+code, pre {
+  font: 12.5px/1.55 Consolas, "Cascadia Code", monospace;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: #e6e6e6;
+}
+code {
+  padding: 1px 6px;
+}
+pre {
+  padding: 12px 14px;
+  overflow-x: auto;
+  margin: 10px 0 14px;
+}
+pre code {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.kbd {
+  display: inline-block;
+  padding: 1px 7px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #4b4b4b;
+  border: 1px solid #222;
+  border-radius: 4px;
+  color: #fff;
+}
+.note {
+  background: var(--surface);
+  border-left: 3px solid var(--accent-hi);
+  border-radius: 0 6px 6px 0;
+  padding: 10px 14px;
+  margin: 14px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 10px 0 16px;
+  background: var(--surface);
+  border-radius: 6px;
+  overflow: hidden;
+}
+th, td {
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  text-align: left;
+  font-size: 13px;
+}
+th {
+  background: #313131;
+  color: var(--accent-hi);
+  font-weight: 600;
+}
+footer {
+  text-align: center;
+  color: #7d7d7d;
+  font-size: 12px;
+  margin-top: 36px;
+  padding-top: 14px;
+  border-top: 1px solid #3a3a3a;
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <img src="icons/MayaQuikbar_splash.png" alt="Maya Quickbar">
+    <p>A customizable, dockable or see-through overlay command bar for your Maya MEL, Python, and plugin tools.</p>
+  </header>
+
+  <h2>Install &amp; Launch</h2>
+  <ol>
+    <li>Drag <code>install_MayaQuickbar.py</code> into Maya's viewport from any folder.</li>
+    <li>Choose <b>Install</b> (or <b>Reinstall</b> / <b>Uninstall</b> if already installed). The installer copies the package into your Maya <code>scripts/MayaQuickbar</code> folder, adds a shelf launcher, and opens the bar without modifying <code>userSetup.py</code>.</li>
+  </ol>
+  <p>Open Maya Quickbar anytime from the Script Editor or your shelf button:</p>
+  <pre><code>import MayaQuickbar
+MayaQuickbar.show()</code></pre>
+  <p>To launch automatically when Maya starts, optionally add this to your <code>userSetup.py</code>:</p>
+  <pre><code>import maya.cmds as cmds
+cmds.evalDeferred("import MayaQuickbar; MayaQuickbar.show()", lowestPriority=True)</code></pre>
+  <div class="note">Requires Maya 2025 or newer (PySide6). Your presets live in <code>MayaQuickbar_prefs</code> and are preserved across reinstalls and uninstalls.</div>
+
+  <h2>Adding Buttons &amp; Pick from Maya</h2>
+  <ol>
+    <li>Click <span class="kbd">New</span> (or choose <b>… &gt; Pick tool from Maya...</b>).</li>
+    <li>Click <span class="kbd">Pick from Maya</span>, then click any Maya top menu item, submenu, shelf button, toolbar icon, or Qt plugin menu (including <b>Zoo Tools</b> and <b>mGear</b>). Press <span class="kbd">Esc</span> to cancel picking.</li>
+    <li>Or choose <b>Python</b> / <b>MEL</b> and enter your own command directly.</li>
+    <li>Set the <b>Label</b>, <b>Heading</b>, <b>Colour</b>, and optional <b>Tooltip</b>, then press <span class="kbd">Test</span> to try it before clicking <span class="kbd">OK</span>.</li>
+  </ol>
+
+  <h2>Organizing &amp; Editing</h2>
+  <ul>
+    <li><b>Left-click</b> a button to run it; status feedback appears beneath the toolbar.</li>
+    <li><b>Drag</b> buttons to reorder them or move them into another heading; <b>click a heading</b> to collapse or expand it, and drag headings to rearrange sections.</li>
+    <li><b>Right-click</b> a button to <b>Edit...</b>, <b>Duplicate</b>, change <b>Colour</b>, <b>Move to category</b>, or <b>Remove</b>.</li>
+    <li>Use the <span class="kbd">...</span> menu to pick 1–4 <b>Columns</b>, toggle <b>Show headings</b>, <b>Reload from disk</b>, or <b>Clear all buttons</b>.</li>
+  </ul>
+
+  <h2>Overlay &amp; Panel Options</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Overlay (see-through background)</h3>
+      <p>Float Maya Quickbar in a borderless window over the viewport. Set <b>Overlay background</b> to <b>Clear (clicks pass through)</b> or 25%–100% opacity.</p>
+    </div>
+    <div class="card">
+      <h3>Button drop shadows</h3>
+      <p>Enabled by default in overlay mode to keep floating buttons crisp and readable over bright or busy viewports.</p>
+    </div>
+    <div class="card">
+      <h3>Fade mode</h3>
+      <p>Automatically fades a floating or overlay bar out when the cursor leaves it, and brings it straight back on hover.</p>
+    </div>
+    <div class="card">
+      <h3>Open at cursor</h3>
+      <p>Centers a floating or overlay bar right under the mouse pointer whenever you summon it with a hotkey.</p>
+    </div>
+    <div class="card">
+      <h3>Raise open panels</h3>
+      <p>Buttons that open a Maya <code>workspaceControl</code> learn that panel automatically and raise it on later clicks instead of duplicating it.</p>
+    </div>
+    <div class="card">
+      <h3>Shelf launcher</h3>
+      <p>Choose <b>… &gt; Add a button to the shelf</b> anytime to add or refresh the Maya Quickbar button on your active shelf.</p>
+    </div>
+  </div>
+
+  <h2>Hotkeys</h2>
+  <p>Choose <b>… &gt; Hotkeys...</b> to register the runtime commands and open Maya's Hotkey Editor. Set <b>Edit Hotkeys For</b> to <b>Custom Scripts &gt; Maya Quickbar</b>:</p>
+  <table>
+    <thead>
+      <tr><th>Runtime Command</th><th>Action</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>MayaQuickbarShowHide</code></td><td>Show or hide Maya Quickbar (pairs great with <b>Open at cursor</b>).</td></tr>
+      <tr><td><code>MayaQuickbarOverlay</code></td><td>Toggle between the borderless overlay and the dockable Maya panel.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Presets &amp; Settings</h2>
+  <p>Your buttons and layout preferences are stored in your Maya user preferences under <code>MayaQuickbar_prefs</code> (shared across Maya versions; existing <code>MayaShortcuts_prefs</code> are migrated automatically on first run).</p>
+  <ul>
+    <li><b>Export preset...</b> — save your buttons and layout settings to a portable <code>.json</code> file.</li>
+    <li><b>Import preset...</b> — replace your current preset or append new buttons; your existing preset is always backed up under <code>MayaQuickbar_prefs/backups</code> first.</li>
+    <li><b>Open my settings folder</b> — jump straight to <code>MayaQuickbar_prefs</code> in Explorer.</li>
+  </ul>
+  <p>For a quick diagnostic summary in Maya's Script Editor:</p>
+  <pre><code>import MayaQuickbar
+MayaQuickbar.diagnose()</code></pre>
+
+  <footer>© 2026 Maya Quickbar</footer>
+</div>
+</body>
+</html>

@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 #: The package directory, and the folder that has to be on ``sys.path`` for
-#: ``import MayaShortcuts`` to work -- the one holding the package, not the
+#: ``import MayaQuickbar`` to work -- the one holding the package, not the
 #: package itself.
 #:
 #: Worth having because the package may be launched from a network share by a
@@ -29,8 +29,9 @@ PACKAGE_DIR = Path(__file__).resolve().parent
 PACKAGE_ROOT = PACKAGE_DIR.parent
 
 
-#: Shortcut and panel preferences, separate from the package in Maya's ``scripts`` folder.
-DATA_FOLDER = "MayaShortcuts_prefs"
+#: Button and panel preferences, separate from the package in Maya's ``scripts`` folder.
+DATA_FOLDER = "MayaQuickbar_prefs"
+_LEGACY_DATA_FOLDER = "MayaShortcuts_prefs"
 
 
 def _user_app_dir() -> Path:
@@ -55,12 +56,24 @@ def _user_app_dir() -> Path:
 
 
 def _user_data_dir() -> Path:
-    """``<userAppDir>/MayaShortcuts_prefs``: one bar per artist, for all versions.
+    """``<userAppDir>/MayaQuickbar_prefs``: one bar per artist, for all versions.
 
     Never inside the package folder: that is replaced whenever the tool is
     updated or reinstalled, and would take every artist's bar with it.
+    If an earlier ``MayaShortcuts_prefs`` folder exists and the new folder does
+    not yet exist, its saved files are copied over automatically.
     """
-    return _user_app_dir() / DATA_FOLDER
+    app_dir = _user_app_dir()
+    target = app_dir / DATA_FOLDER
+    legacy = app_dir / _LEGACY_DATA_FOLDER
+    if not target.exists() and legacy.is_dir():
+        try:
+            import shutil
+
+            shutil.copytree(legacy, target)
+        except Exception:
+            pass
+    return target
 
 
 DATA_DIR = _user_data_dir()
@@ -254,7 +267,7 @@ def reset_shortcuts() -> list[dict[str, Any]]:
 #: wrong. Readers accept anything at or below their own number.
 BUNDLE_VERSION = 1
 
-BUNDLE_FORMAT = "MayaShortcuts"
+BUNDLE_FORMAT = "MayaQuickbar"
 
 
 def export_bundle() -> dict[str, Any]:
@@ -333,11 +346,11 @@ def read_bundle(path: str | Path) -> dict[str, Any]:
 def backup_bundle() -> Path:
     """Snapshot the current bar, so an unwanted import can be undone."""
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    path = DATA_DIR / "backups" / f"MayaShortcuts-{stamp}.json"
+    path = DATA_DIR / "backups" / f"MayaQuickbar-{stamp}.json"
     count = 1
     while path.exists():
         count += 1
-        path = DATA_DIR / "backups" / f"MayaShortcuts-{stamp}-{count}.json"
+        path = DATA_DIR / "backups" / f"MayaQuickbar-{stamp}-{count}.json"
     write_json(path, export_bundle())
     return path
 

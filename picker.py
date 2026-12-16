@@ -21,9 +21,9 @@ from . import qtcompat as qt
 
 #: Maya UI object names belonging to this tool, ignored while picking.
 _OWN_NAMES = frozenset({
-    "MayaShortcutsPanel",
-    "MayaShortcutsOverlay",
-    "MayaShortcutsWorkspaceControl",
+    "MayaQuickbarPanel",
+    "MayaQuickbarOverlay",
+    "MayaQuickbarWorkspaceControl",
 })
 
 #: Echoed Script Editor lines that are Maya UI bookkeeping rather than tools.
@@ -773,8 +773,8 @@ class MayaPicker(qt.QtCore.QObject):
                     "label": self._hint_label or label or action_name,
                     "kind": config.KIND_PYTHON,
                     "command": (
-                        "import MayaShortcuts.commands as _msc\n"
-                        f"_msc.trigger_menu_action({', '.join(args)})"
+                        "import MayaQuickbar.commands as _mqb\n"
+                        f"_mqb.trigger_menu_action({', '.join(args)})"
                     ),
                     "tooltip": self._hint_tooltip,
                 }, "Qt menu action"

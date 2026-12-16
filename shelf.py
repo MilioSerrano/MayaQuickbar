@@ -13,13 +13,17 @@ import maya.mel as mel
 
 from . import config
 
-LABEL = "Maya Shortcuts"
-ANNOTATION = "Open the Maya Shortcuts bar"
+LABEL = "Maya Quickbar"
+ANNOTATION = "Open Maya Quickbar"
 
 #: How an existing launcher is recognised on a shelf, whoever put it there.
-SIGNATURE = "MayaShortcuts"
+SIGNATURE = "MayaQuickbar"
 
-ICON = config.PACKAGE_DIR / "icons" / "MayaShortcuts.png"
+ICON_NAMES = (
+    "MayaQuickbar_Icon.png",
+    "MayaQuikbar_Icon.png",
+    "MayaQuickbar.png",
+)
 
 #: Maya's own fallback, for the case where the icon did not sync.
 FALLBACK_ICON = "commandButton.png"
@@ -37,19 +41,24 @@ def command() -> str:
             f"root = r'{config.PACKAGE_ROOT}'\n"
             "if root not in sys.path:\n"
             "    sys.path.append(root)\n"
-            "import MayaShortcuts\n"
-            "MayaShortcuts.show()")
+            "import MayaQuickbar\n"
+            "MayaQuickbar.show()")
 
 
 def icon_path() -> str:
     """The shipped icon, or Maya's generic one if it did not sync."""
-    return str(ICON) if ICON.is_file() else FALLBACK_ICON
+    icons_dir = config.PACKAGE_DIR / "icons"
+    for name in ICON_NAMES:
+        candidate = icons_dir / name
+        if candidate.is_file():
+            return str(candidate)
+    return FALLBACK_ICON
 
 
 def shelf_parent() -> str:
     """Maya's shelf tab layout, or "" when the shelves are not up."""
     try:
-        top = mel.eval("$_MayaShortcutsTop = $gShelfTopLevel")
+        top = mel.eval("$_MayaQuickbarTop = $gShelfTopLevel")
     except Exception:
         return ""
     if not top:
@@ -143,5 +152,5 @@ def add_to_shelf() -> tuple[bool, str]:
         return True, f"Updated the existing button on the {shelf} shelf."
     if icon == FALLBACK_ICON:
         return True, (f"Added to the {shelf} shelf, with Maya's default icon "
-                      "-- MayaShortcuts/icons did not sync.")
+                      "-- MayaQuickbar/icons did not sync.")
     return True, f"Added to the {shelf} shelf."

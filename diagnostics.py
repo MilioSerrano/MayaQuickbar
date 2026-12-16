@@ -18,11 +18,11 @@ def state():
 def report():
     data = state()
     lines = [
-        "Maya Shortcuts",
-        f"  shortcuts saved            {data['shortcuts']}",
+        "Maya Quickbar",
+        f"  buttons saved              {data['shortcuts']}",
         f"  Python buttons             {data['python']}",
         f"  MEL buttons                {data['mel']}",
-        f"  shortcuts file             {data['shortcuts_file']}",
+        f"  presets file               {data['shortcuts_file']}",
     ]
     if data["learned_controls"]:
         lines.append("  panels learned so far:")

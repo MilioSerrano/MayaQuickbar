@@ -30,7 +30,7 @@ BUTTON_COLORS = (
 DROP_MARK = "#ffffff"
 
 STYLESHEET = """
-QWidget#MayaShortcutsPanel {
+QWidget#MayaQuickbarPanel {
     background-color: #444444;
 }
 /* Painted rather than left transparent so the scroll viewport always matches
@@ -353,7 +353,7 @@ def overlay_sheet(background: int) -> str:
     alpha = round(255 * max(0, min(100, background)) / 100)
     fill = f"rgba(68, 68, 68, {alpha})"
     return stylesheet() + f"""
-QWidget#MayaShortcutsPanel,
+QWidget#MayaQuickbarPanel,
 QScrollArea,
 QScrollArea > QWidget#qt_scrollarea_viewport,
 QWidget#buttonCanvas {{

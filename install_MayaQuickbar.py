@@ -1,13 +1,13 @@
-"""Drag-and-drop installer / uninstaller for Maya Shortcuts.
+"""Drag-and-drop installer / uninstaller for Maya Quickbar.
 
 Drag this file into Maya's viewport from any folder (local drive, cloud drive,
-or an unzipped GitHub download) to install, reinstall, or uninstall Maya Shortcuts.
+or an unzipped GitHub download) to install, reinstall, or uninstall Maya Quickbar.
 Does NOT modify userSetup.py, and always preserves your saved presets in
-``MayaShortcuts_prefs``.
+``MayaQuickbar_prefs``.
 
 Optional artwork (placed in ``icons/`` or beside this script):
-- ``MayaShortcuts_logo.png`` (or ``MayaShortcuts_splash.png``): centered logo/splash
-- ``MayaShortcuts_bg.png``: background image behind the logo banner
+- ``MayaQuickbar_splash.png`` / ``MayaQuikbar_splash.png``: centered splash/logo
+- ``MayaQuickbar_bg.png``: background image behind the logo banner
 """
 
 from __future__ import annotations
@@ -19,10 +19,10 @@ import sys
 import traceback
 from pathlib import Path
 
-PACKAGE_NAME = "MayaShortcuts"
-TOOL_TITLE = "Maya Shortcuts"
-SHELF_SIGNATURE = "MayaShortcuts"
-HOTKEY_COMMANDS = ("MayaShortcutsShowHide", "MayaShortcutsOverlay")
+PACKAGE_NAME = "MayaQuickbar"
+TOOL_TITLE = "Maya Quickbar"
+SHELF_SIGNATURE = "MayaQuickbar"
+HOTKEY_COMMANDS = ("MayaQuickbarShowHide", "MayaQuickbarOverlay")
 
 _IGNORE_DIRS = frozenset({".git", ".github", ".vscode", ".idea", "__pycache__"})
 _IGNORE_FILES = frozenset({
@@ -32,17 +32,21 @@ _IGNORE_FILES = frozenset({
     "Thumbs.db",
     "install.py",
     "install_MayaShortcuts.py",
+    "install_MayaQuickbar.py",
 })
 _IGNORE_SUFFIXES = (".pyc", ".pyo", ".psd")
 
 _LOGO_FILENAMES = (
-    "MayaShortcuts_logo.png",
-    "MayaShortcuts_splash.png",
-    "MayaShortcuts.png",
+    "MayaQuickbar_splash.png",
+    "MayaQuikbar_splash.png",
+    "MayaQuickbar_logo.png",
+    "MayaQuickbar_Icon.png",
+    "MayaQuikbar_Icon.png",
 )
 _BG_FILENAMES = (
-    "MayaShortcuts_bg.png",
-    "MayaShortcuts_background.png",
+    "MayaQuickbar_bg.png",
+    "MayaQuikbar_bg.png",
+    "MayaQuickbar_background.png",
 )
 
 
@@ -199,7 +203,7 @@ def _remove_shelf_buttons() -> int:
         import maya.cmds as cmds
         import maya.mel as mel
 
-        shelf_top = mel.eval("$_MayaShortcutsTop = $gShelfTopLevel")
+        shelf_top = mel.eval("$_MayaQuickbarTop = $gShelfTopLevel")
         if not shelf_top or not cmds.tabLayout(shelf_top, query=True, exists=True):
             return 0
         for shelf in cmds.tabLayout(shelf_top, query=True, childArray=True) or []:
@@ -240,7 +244,7 @@ def _remove_hotkeys() -> int:
 # ---------------------------------------------------------------------------
 
 _DIALOG_STYLE = """
-QDialog#MayaShortcutsInstaller {
+QDialog#MayaQuickbarInstaller {
     background-color: #3d3d3d;
     color: #eeeeee;
 }
@@ -373,7 +377,7 @@ def _make_action_dialog(
         def __init__(self):
             super().__init__(parent)
             self.action = "cancel"
-            self.setObjectName("MayaShortcutsInstaller")
+            self.setObjectName("MayaQuickbarInstaller")
             self.setWindowTitle(TOOL_TITLE)
             self.setFixedWidth(540)
             self.setStyleSheet(_DIALOG_STYLE)
@@ -439,7 +443,7 @@ def _make_completion_dialog(
     class _CompletionDialog(QtWidgets.QDialog):
         def __init__(self):
             super().__init__(parent)
-            self.setObjectName("MayaShortcutsInstaller")
+            self.setObjectName("MayaQuickbarInstaller")
             self.setWindowTitle(window_title)
             self.setFixedWidth(540)
             self.setStyleSheet(_DIALOG_STYLE)
@@ -499,7 +503,7 @@ def install(
     open_bar: bool = True,
     source_dir: Path | None = None,
 ) -> Path:
-    """Install or reinstall Maya Shortcuts into Maya's scripts folder, shelf, and UI."""
+    """Install or reinstall Maya Quickbar into Maya's scripts folder, shelf, and UI."""
     try:
         src = source_dir or _find_package_source(_self_dir())
 
@@ -522,17 +526,17 @@ def install(
         sys.path[:] = [p for p in sys.path if _norm(Path(p)) != target_norm]
         sys.path.insert(0, scripts_str)
 
-        import MayaShortcuts
+        import MayaQuickbar
 
         shelf_ok = False
         shelf_msg = ""
         try:
-            shelf_ok, shelf_msg = MayaShortcuts.add_to_shelf()
+            shelf_ok, shelf_msg = MayaQuickbar.add_to_shelf()
         except Exception as error:
             shelf_msg = f"Could not add a shelf button: {error}"
 
         if open_bar:
-            MayaShortcuts.show()
+            MayaQuickbar.show()
 
         others = _other_copies_on_path(target_dir)
         print(f"{TOOL_TITLE} installed from {src} to {target_dir}")
@@ -548,7 +552,7 @@ def install(
                 f"<span style='color:#9a9a9a; font-size:10px;'>Location: {target_dir}</span><br>",
                 f"{check} Tool files copied",
                 f"{check} {shelf_msg}" if shelf_ok else f"<span style='color:#d99a4e;'>!</span> {shelf_msg}",
-                f"{check} Presets in MayaShortcuts_prefs preserved",
+                f"{check} Presets in MayaQuickbar_prefs preserved",
             ]
             if others:
                 lines.append(
@@ -568,7 +572,7 @@ def install(
 
 
 def uninstall(show_dialog: bool = True, source_dir: Path | None = None) -> Path:
-    """Uninstall Maya Shortcuts from Maya's scripts folder, shelf, and hotkeys."""
+    """Uninstall Maya Quickbar from Maya's scripts folder, shelf, and hotkeys."""
     try:
         scripts_dir = _maya_app_dir() / "scripts"
         target_dir = scripts_dir / PACKAGE_NAME
@@ -599,7 +603,7 @@ def uninstall(show_dialog: bool = True, source_dir: Path | None = None) -> Path:
                 f"{check} Tool folder removed" if removed_folder else f"{check} Tool folder already absent",
                 f"{check} Removed {removed_shelf} shelf button(s)" if removed_shelf else f"{check} No shelf buttons found",
                 f"{check} Removed {removed_hotkeys} hotkey command(s)" if removed_hotkeys else f"{check} No hotkey commands found",
-                f"<br><i style='font-size:10px; color:#9a9a9a;'>Your saved presets in MayaShortcuts_prefs were kept.</i>",
+                f"<br><i style='font-size:10px; color:#9a9a9a;'>Your saved presets in MayaQuickbar_prefs were kept.</i>",
             ]
             dlg = _make_completion_dialog(
                 "Uninstall Complete", lines, logo, bg, parent=_maya_main_window()

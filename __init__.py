@@ -1,17 +1,17 @@
-"""Maya Shortcuts.
+"""Maya Quickbar.
 
 A customizable bar of buttons for MEL and Python commands.
 
-    import MayaShortcuts
-    MayaShortcuts.show()          # open the bar
-    MayaShortcuts.help()          # the illustrated help page, in a browser
-    MayaShortcuts.add_to_shelf()  # a launcher on the shelf you have open
+    import MayaQuickbar
+    MayaQuickbar.show()          # open the bar
+    MayaQuickbar.help()          # the illustrated help page, in a browser
+    MayaQuickbar.add_to_shelf()  # a launcher on the shelf you have open
 
 Nothing here installs itself or edits a file it did not create. To have the bar
 open with Maya, add this to your own userSetup.py:
 
     import maya.cmds as cmds
-    cmds.evalDeferred("import MayaShortcuts; MayaShortcuts.show()", lowestPriority=True)
+    cmds.evalDeferred("import MayaQuickbar; MayaQuickbar.show()", lowestPriority=True)
 
 Note for maintainers: nothing in this module may share a name with a submodule.
 ``from . import x`` rebinds ``x`` on the package, so a function called ``config``
@@ -22,13 +22,13 @@ __version__ = "1.0.0"
 
 __all__ = [
     "show", "close", "help", "add_to_shelf", "shortcuts", "reset", "diagnose",
-    "export_bar", "import_bar",
+    "export_preset", "import_preset", "export_bar", "import_bar",
     "settings_folder",
 ]
 
 
 def show():
-    """Open, or bring forward, the shortcut bar."""
+    """Open, or bring forward, Maya Quickbar."""
     from . import ui
     return ui.show()
 
@@ -69,23 +69,27 @@ def shortcuts():
     return config.load_shortcuts()
 
 
-def export_bar(path):
+def export_preset(path):
     """Write your buttons and panel settings to ``path``. Returns the path.
 
-        MayaShortcuts.export_bar("//some/share/me.json")
+        MayaQuickbar.export_preset("//some/share/me.json")
     """
     from . import config
     return config.write_bundle(path)
 
 
-def import_bar(path, replace=True):
-    """Load a bar written by ``export_bar``. Returns ``(added, backup path)``.
+def import_preset(path, replace=True):
+    """Load a preset written by ``export_preset``. Returns ``(added, backup path)``.
 
-    The bar you have now is saved under ``settings_folder()/backups`` first,
+    The preset you have now is saved under ``settings_folder()/backups`` first,
     whichever way you import.
     """
     from . import config
     return config.import_bundle(config.read_bundle(path), replace=replace)
+
+
+export_bar = export_preset
+import_bar = import_preset
 
 
 def settings_folder():
@@ -101,6 +105,6 @@ def reset():
 
 
 def diagnose():
-    """Print the shortcut bar state."""
+    """Print Maya Quickbar state."""
     from . import diagnostics
     return diagnostics.report()

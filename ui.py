@@ -13,10 +13,10 @@ from . import config
 from . import qtcompat as qt
 from . import style
 
-CONTROL_NAME = "MayaShortcutsWorkspaceControl"
-CONTROL_LABEL = "Maya Shortcuts"
+CONTROL_NAME = "MayaQuickbarWorkspaceControl"
+CONTROL_LABEL = "Maya Quickbar"
 
-OVERLAY_NAME = "MayaShortcutsOverlay"
+OVERLAY_NAME = "MayaQuickbarOverlay"
 
 _PANEL = None
 _OVERLAY = None
@@ -29,7 +29,7 @@ _KIND_LABELS = [
 #: Identifies a drag as one of ours. What is being dragged travels on the panel
 #: instead of in the MIME data: drags never leave this process, and a record
 #: has to be matched by identity, which bytes cannot carry.
-_DRAG_MIME = "application/x-mayashortcuts"
+_DRAG_MIME = "application/x-mayaquickbar"
 
 
 # ---------------------------------------------------------------------------
@@ -103,8 +103,8 @@ class EditDialog(qt.QtWidgets.QDialog):
 
     def __init__(self, record, parent=None):
         super().__init__(parent)
-        self.setObjectName("MayaShortcutsPanel")
-        self.setWindowTitle("Edit shortcut")
+        self.setObjectName("MayaQuickbarPanel")
+        self.setWindowTitle("Edit button")
         self.setMinimumWidth(380)
         style.apply(self)
 
@@ -544,12 +544,12 @@ class ResizeGrip(qt.QtWidgets.QLabel):
 # The bar
 # ---------------------------------------------------------------------------
 
-class ShortcutsPanel(qt.QtWidgets.QWidget):
-    """A grid of buttons, one per saved shortcut."""
+class QuickbarPanel(qt.QtWidgets.QWidget):
+    """A grid of buttons, one per saved command."""
 
     def __init__(self, parent=None, overlay=False):
         super().__init__(parent)
-        self.setObjectName("MayaShortcutsPanel")
+        self.setObjectName("MayaQuickbarPanel")
         style.apply(self)
         self._overlay = overlay
 
@@ -569,7 +569,7 @@ class ShortcutsPanel(qt.QtWidgets.QWidget):
 
         new = qt.QtWidgets.QPushButton("New")
         new.setObjectName("newButton")
-        new.setToolTip("Add a Python or MEL shortcut button")
+        new.setToolTip("Add a Python or MEL button")
         new.clicked.connect(self.add_by_hand)
 
         more = qt.QtWidgets.QPushButton("...")
@@ -778,7 +778,7 @@ class ShortcutsPanel(qt.QtWidgets.QWidget):
         columns = max(1, int(config.get("columns") or 2))
         if not self._records:
             empty = qt.QtWidgets.QLabel(
-                "No shortcuts yet. Press New to add a Python or MEL button.")
+                "No buttons yet. Press New to add a Python or MEL button.")
             empty.setObjectName("pathLabel")
             empty.setWordWrap(True)
             empty.setAlignment(qt.ALIGN_CENTER)
@@ -1206,7 +1206,7 @@ class ShortcutsPanel(qt.QtWidgets.QWidget):
 
         menu.addSeparator()
         menu.addAction("Reload from disk", self._reload)
-        menu.addAction("Clear all shortcuts", self._reset)
+        menu.addAction("Clear all buttons", self._reset)
 
         qt.exec_menu(menu, qt.QtGui.QCursor.pos())
 
@@ -1233,7 +1233,7 @@ class ShortcutsPanel(qt.QtWidgets.QWidget):
 
     def _reset(self):
         confirm = qt.QtWidgets.QMessageBox.question(
-            self, "Clear shortcuts",
+            self, "Clear buttons",
             "Remove every button from the current preset?")
         if confirm == qt.BUTTON_YES:
             self._records = config.reset_shortcuts()
@@ -1244,7 +1244,7 @@ class ShortcutsPanel(qt.QtWidgets.QWidget):
     def _export(self):
         """Write the bar to a file the artist chooses."""
         stamp = datetime.now().strftime("%Y%m%d")
-        suggested = config.DATA_DIR / f"MayaShortcuts-{stamp}.json"
+        suggested = config.DATA_DIR / f"MayaQuickbar-{stamp}.json"
         path, _ = qt.QtWidgets.QFileDialog.getSaveFileName(
             self, "Export preset", str(suggested), "JSON files (*.json)")
         if not path:
@@ -1332,7 +1332,7 @@ def build():
     if not pointer:
         return None
     host = qt.wrapInstance(int(pointer), qt.QtWidgets.QWidget)
-    _PANEL = ShortcutsPanel(parent=host)
+    _PANEL = QuickbarPanel(parent=host)
     layout = host.layout()
     if layout is None:
         layout = qt.QtWidgets.QVBoxLayout(host)
@@ -1352,7 +1352,7 @@ def ui_script():
     root = str(config.PACKAGE_ROOT).replace("\\", "/")
     return (f"import sys; sys.path.append('{root}') "
             f"if '{root}' not in sys.path else None; "
-            "import MayaShortcuts.ui as maya_ui; maya_ui.build()")
+            "import MayaQuickbar.ui as maya_ui; maya_ui.build()")
 
 
 # ---------------------------------------------------------------------------
@@ -1523,7 +1523,7 @@ class OverlayWindow(qt.QtWidgets.QWidget):
         self.setWindowTitle(CONTROL_LABEL)
         self.setAttribute(qt.QtCore.Qt.WidgetAttribute.WA_TranslucentBackground)
 
-        self.panel = ShortcutsPanel(parent=self, overlay=True)
+        self.panel = QuickbarPanel(parent=self, overlay=True)
         layout = qt.QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
