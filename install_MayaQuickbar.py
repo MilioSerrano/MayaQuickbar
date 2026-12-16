@@ -6,7 +6,7 @@ Does NOT modify userSetup.py, and always preserves your saved presets in
 ``MayaQuickbar_prefs``.
 
 Optional artwork (placed in ``icons/`` or beside this script):
-- ``MayaQuickbar_splash.png`` / ``MayaQuikbar_splash.png``: centered splash/logo
+- ``MayaQuickbar_splash.png``: centered splash/logo
 - ``MayaQuickbar_bg.png``: background image behind the logo banner
 """
 
@@ -38,14 +38,11 @@ _IGNORE_SUFFIXES = (".pyc", ".pyo", ".psd")
 
 _LOGO_FILENAMES = (
     "MayaQuickbar_splash.png",
-    "MayaQuikbar_splash.png",
     "MayaQuickbar_logo.png",
     "MayaQuickbar_Icon.png",
-    "MayaQuikbar_Icon.png",
 )
 _BG_FILENAMES = (
     "MayaQuickbar_bg.png",
-    "MayaQuikbar_bg.png",
     "MayaQuickbar_background.png",
 )
 

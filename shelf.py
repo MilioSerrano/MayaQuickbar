@@ -21,7 +21,6 @@ SIGNATURE = "MayaQuickbar"
 
 ICON_NAMES = (
     "MayaQuickbar_Icon.png",
-    "MayaQuikbar_Icon.png",
     "MayaQuickbar.png",
 )
 
